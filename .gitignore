@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+
+# Backup files
+*.bak.*
+
+# IDE
+.idea/
+.vscode/
+
+# Temp
+*.tmp
+*.swp
