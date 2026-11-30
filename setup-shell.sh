@@ -3,8 +3,8 @@
 # setup-shell v1.0.0
 # 一键现代终端环境配置脚本
 #
-# 安装: Homebrew + Oh My Zsh + starship/eza/bat/fzf/zoxide/ripgrep/fd/git-delta/lazygit/tmux
-# 配置: 覆盖 ls->eza / cat->bat、git-delta 设为全局、zsh 设为默认 shell
+# 安装: macOS 使用 Homebrew；AlmaLinux 9 使用系统仓库；Oh My Zsh 从上游安装
+# 配置: eza 可用时覆盖 ls、git-delta 设为全局、zsh 设为默认 shell
 #
 # 特性:
 #   - 幂等: 可重复运行,不会重复写入
@@ -30,7 +30,7 @@ for arg in "$@"; do
       cat <<'EOF'
 Usage: bash setup-shell.sh [OPTIONS]
 
-一键配置现代 macOS/Linux 终端开发环境。
+一键配置 macOS 或 AlmaLinux 9 终端开发环境。
 
 Options:
   --help, -h      显示本帮助信息
@@ -38,22 +38,22 @@ Options:
   --version, -v   显示版本号
 
 安装内容:
-  - Homebrew (包管理器)
+  - macOS: Homebrew；AlmaLinux 9: dnf (已启用的系统仓库)
   - Oh My Zsh (Zsh 框架)
-  - starship (提示符)
-  - eza (ls 替代,带图标)
-  - bat (cat 替代,带语法高亮)
+  - starship (提示符，仓库提供时安装)
+  - eza (ls 替代，仓库提供时安装)
+  - bat (独立的语法高亮文件查看命令)
   - fzf (模糊查找)
   - zoxide (智能目录跳转)
   - ripgrep (grep 替代)
   - fd (find 替代)
   - git-delta (git diff 美化)
-  - lazygit (TUI Git 客户端)
+  - lazygit (TUI Git 客户端，仓库提供时安装)
   - tmux (终端复用器)
-  - JetBrainsMono Nerd Font (图标字体)
+  - macOS: JetBrainsMono Nerd Font (图标字体)
 
 配置:
-  - ls -> eza, cat -> bat
+  - eza 可用时 ls -> eza；cat 保持系统原命令，bat 单独使用
   - git-delta 设为全局 pager
   - zsh 设为默认 shell
 
@@ -100,7 +100,12 @@ info "检查运行环境"
 OS="$(uname -s)"
 case "$OS" in
   Darwin) ok "macOS 环境" ;;
-  Linux)  warn "Linux 环境(脚本主要面向 macOS,Linux 上 brew/chsh 行为可能略有差异,继续)" ;;
+  Linux)
+    . /etc/os-release
+    [[ "$ID" == almalinux && "$VERSION_ID" == 9.* ]] || die "Linux 当前仅支持 AlmaLinux 9"
+    command -v dnf >/dev/null 2>&1 || die "未找到 dnf"
+    ok "AlmaLinux $VERSION_ID 环境"
+    ;;
   *)      die "不支持的系统: $OS" ;;
 esac
 
@@ -109,65 +114,104 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   echo ""
 fi
 
-# ─────────────────────────── 1. Homebrew ───────────────────────────
-info "检查 / 安装 Homebrew"
-if ! command -v brew >/dev/null 2>&1; then
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    dry_info "通过官方脚本安装 Homebrew"
+# ─────────────────────────── 1. 包管理器 ───────────────────────────
+if [[ "$OS" == Darwin ]]; then
+  info "检查 / 安装 Homebrew"
+  if ! command -v brew >/dev/null 2>&1; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      dry_info "通过官方脚本安装 Homebrew"
+    else
+      warn "未检测到 Homebrew,开始安装(可能需要输入密码)"
+      brew_install_script="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
+        || die "Homebrew 安装脚本下载失败"
+      /bin/bash -c "$brew_install_script" || die "Homebrew 安装失败"
+      # 安装后把 brew 加入当前会话 PATH
+      for p in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew; do
+        [[ -x "$p" ]] && eval "$("$p" shellenv)" && break
+      done
+    fi
   else
-    warn "未检测到 Homebrew,开始安装(可能需要输入密码)"
-    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
-      || die "Homebrew 安装失败"
-    # 安装后把 brew 加入当前会话 PATH
-    for p in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew; do
-      [[ -x "$p" ]] && eval "$("$p" shellenv)" && break
-    done
+    ok "Homebrew 已安装"
   fi
-else
-  ok "Homebrew 已安装"
-fi
 
-if [[ "$DRY_RUN" -eq 0 ]]; then
-  command -v brew >/dev/null 2>&1 || die "brew 仍不可用,请重开终端后重跑脚本"
-fi
-BREW_PREFIX="$(brew --prefix 2>/dev/null || echo '/opt/homebrew')"
-ok "Homebrew 就绪 ($BREW_PREFIX)"
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    command -v brew >/dev/null 2>&1 || die "brew 仍不可用,请重开终端后重跑脚本"
+  fi
+  BREW_PREFIX="$(brew --prefix 2>/dev/null || echo '/opt/homebrew')"
+  ok "Homebrew 就绪 ($BREW_PREFIX)"
 
-# 把 brew shellenv 持久化进 ~/.zprofile(幂等)
-ZPROFILE="$HOME/.zprofile"
-BREW_LINE="eval \"\$($BREW_PREFIX/bin/brew shellenv)\""
-if [[ ! -f "$ZPROFILE" ]] || ! grep -qF "brew shellenv" "$ZPROFILE" 2>/dev/null; then
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    dry_info "将 brew shellenv 写入 ~/.zprofile"
+  # 把 brew shellenv 持久化进 ~/.zprofile(幂等)
+  ZPROFILE="$HOME/.zprofile"
+  BREW_LINE="eval \"\$($BREW_PREFIX/bin/brew shellenv)\""
+  if [[ ! -f "$ZPROFILE" ]] || ! grep -qF "brew shellenv" "$ZPROFILE" 2>/dev/null; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      dry_info "将 brew shellenv 写入 ~/.zprofile"
+    else
+      printf "\n# Homebrew\n%s\n" "$BREW_LINE" >> "$ZPROFILE"
+      ok "已将 brew shellenv 写入 ~/.zprofile"
+    fi
   else
-    printf "\n# Homebrew\n%s\n" "$BREW_LINE" >> "$ZPROFILE"
-    ok "已将 brew shellenv 写入 ~/.zprofile"
+    ok "~/.zprofile 已包含 brew shellenv"
   fi
+  PLUGIN_PREFIX="$BREW_PREFIX"
 else
-  ok "~/.zprofile 已包含 brew shellenv"
+  PLUGIN_PREFIX=/usr
 fi
 
 # ─────────────────────────── 2. 安装 CLI 工具 ───────────────────────────
 info "安装 CLI 工具(已安装的会自动跳过)"
-FORMULAE=(
-  starship zsh-autosuggestions zsh-syntax-highlighting
-  fzf zoxide eza bat ripgrep fd git-delta lazygit tmux
-)
-if [[ "$DRY_RUN" -eq 1 ]]; then
-  dry_info "brew install ${FORMULAE[*]}"
+if [[ "$OS" == Darwin ]]; then
+  FORMULAE=(
+    starship zsh-autosuggestions zsh-syntax-highlighting
+    fzf zoxide eza bat ripgrep fd git-delta lazygit tmux
+  )
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    dry_info "brew install ${FORMULAE[*]}"
+  else
+    brew install "${FORMULAE[@]}" || warn "部分 formula 安装可能失败,请看上方输出"
+  fi
 else
-  brew install "${FORMULAE[@]}" || warn "部分 formula 安装可能失败,请看上方输出"
-  ok "CLI 工具安装完成"
+  DNF=(dnf)
+  if [[ "$(id -u)" -ne 0 ]]; then
+    command -v sudo >/dev/null 2>&1 || die "安装系统软件包需要 sudo"
+    DNF=(sudo dnf)
+  fi
+  CORE_PACKAGES=(git-core zsh util-linux-user)
+  OPTIONAL_PACKAGES=(tmux fzf ripgrep bat fd-find zoxide git-delta zsh-autosuggestions zsh-syntax-highlighting)
+  AVAILABLE_PACKAGES=()
+  for package in "${OPTIONAL_PACKAGES[@]}"; do
+    if rpm -q "$package" >/dev/null 2>&1 || dnf -q list --available "$package" >/dev/null 2>&1; then
+      AVAILABLE_PACKAGES+=("$package")
+    else
+      warn "仓库未提供 $package，跳过"
+    fi
+  done
+  for package in starship eza lazygit; do
+    if rpm -q "$package" >/dev/null 2>&1 || dnf -q list --available "$package" >/dev/null 2>&1; then
+      AVAILABLE_PACKAGES+=("$package")
+    else
+      warn "仓库未提供 $package，跳过对应功能"
+    fi
+  done
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    dry_info "${DNF[*]} install -y ${CORE_PACKAGES[*]} ${AVAILABLE_PACKAGES[*]}"
+  else
+    "${DNF[@]}" install -y "${CORE_PACKAGES[@]}" "${AVAILABLE_PACKAGES[@]}" || die "dnf 安装失败，请检查已启用的软件仓库"
+  fi
 fi
 
 # Nerd Font(eza/starship 的图标需要;失败不阻断)
-info "安装 Nerd Font(图标显示需要;装完记得在终端里把字体设为 JetBrainsMono Nerd Font)"
-if [[ "$DRY_RUN" -eq 1 ]]; then
-  dry_info "brew install --cask font-jetbrains-mono-nerd-font"
+if [[ "$OS" == Darwin ]]; then
+  info "安装 Nerd Font(图标显示需要;装完记得在终端里把字体设为 JetBrainsMono Nerd Font)"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    dry_info "brew install --cask font-jetbrains-mono-nerd-font"
+  else
+    brew install --cask font-jetbrains-mono-nerd-font 2>/dev/null \
+      && ok "已安装 JetBrainsMono Nerd Font" \
+      || warn "Nerd Font 安装跳过/失败,可稍后手动: brew install --cask font-jetbrains-mono-nerd-font"
+  fi
 else
-  brew install --cask font-jetbrains-mono-nerd-font 2>/dev/null \
-    && ok "已安装 JetBrainsMono Nerd Font" \
-    || warn "Nerd Font 安装跳过/失败,可稍后手动: brew install --cask font-jetbrains-mono-nerd-font"
+  info "VPS 无需安装字体；请在本地 SSH 终端设置 Nerd Font"
 fi
 
 # ─────────────────────────── 3. Oh My Zsh ───────────────────────────
@@ -179,8 +223,10 @@ else
     dry_info "安装 Oh My Zsh (RUNZSH=no CHSH=no KEEP_ZSHRC=yes)"
   else
     # KEEP_ZSHRC=yes: 不让它改写我们的 .zshrc;RUNZSH/CHSH=no: 不自动进 zsh、不自动改 shell
+    omz_install_script="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" \
+      || die "Oh My Zsh 安装脚本下载失败"
     RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
-      sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" \
+      sh -c "$omz_install_script" \
       || die "Oh My Zsh 安装失败"
     ok "Oh My Zsh 安装完成"
   fi
@@ -219,10 +265,10 @@ NEED_OMZ_BOOTSTRAP=1
 if [[ -f "$ZSHRC" ]] && grep -q "oh-my-zsh.sh" "$ZSHRC" 2>/dev/null; then
   NEED_OMZ_BOOTSTRAP=0
   warn "检测到 ~/.zshrc 已有 Oh My Zsh 引导;将只追加工具配置(精简块)"
-  warn "请确保已有配置里把 ZSH_THEME 留空,否则会与 starship 提示符冲突"
+  warn "若使用 starship，请确保已有配置里把 ZSH_THEME 留空"
 fi
 
-# 4.4 生成托管块到临时文件(用 'EOF' 防展开,再 sed 回填 brew 前缀)
+# 4.4 生成托管块到临时文件(用 'EOF' 防展开,再 sed 回填插件目录)
 BLOCK_TMP="$(mktemp)"
 {
   echo "$MARK_START"
@@ -232,7 +278,7 @@ BLOCK_TMP="$(mktemp)"
 cat <<'EOF'
 # --- Oh My Zsh ---
 export ZSH="$HOME/.oh-my-zsh"
-ZSH_THEME=""                       # 留空,改用 starship 作为提示符
+ZSH_THEME=""                       # 留空,有 starship 时由它提供提示符
 plugins=(git extract sudo colored-man-pages)
 source "$ZSH/oh-my-zsh.sh"
 
@@ -240,21 +286,26 @@ EOF
   fi
 cat <<'EOF'
 # --- 提示符 / 跳转 / 模糊查找 ---
-eval "$(starship init zsh)"        # starship 提示符
-eval "$(zoxide init zsh)"          # zoxide: 用 z 智能跳转目录, zi 交互选择
+if command -v starship >/dev/null 2>&1; then eval "$(starship init zsh)"; fi
+if command -v zoxide >/dev/null 2>&1; then eval "$(zoxide init zsh)"; fi
 if command -v fzf >/dev/null 2>&1; then
   eval "$(fzf --zsh)" 2>/dev/null || true   # Ctrl-R 历史 / Ctrl-T 文件 / Alt-C 目录
 fi
 
-# --- 别名: eza / bat 覆盖核心命令 ---
-alias ls='eza --group-directories-first --icons'
-alias ll='eza -lh  --group-directories-first --icons --git'
-alias la='eza -lah --group-directories-first --icons --git'
-alias lt='eza --tree --level=2 --icons'
-alias cat='bat --paging=never'
+# --- 别名: eza 可用时覆盖 ls ---
+if command -v eza >/dev/null 2>&1; then
+  alias ls='eza --group-directories-first --icons'
+  alias ll='eza -lh --group-directories-first --icons --git'
+  alias la='eza -lah --group-directories-first --icons --git'
+  alias lt='eza --tree --level=2 --icons'
+else
+  alias ll='ls -lh'
+  alias la='ls -lah'
+  alias lt='find . -maxdepth 2 -print'
+fi
 export BAT_THEME="TwoDark"
-# 注: grep/find 未被覆盖(rg/fd 参数不兼容),直接用 rg、fd 命令
-# 临时想用原生命令时,前面加反斜杠即可,如 \ls、\cat
+# 注: cat/grep/find 未被覆盖，直接用 bat/rg/fd 命令
+# 临时想用原生 ls 时,前面加反斜杠即可,如 \ls
 
 # --- 自动建议 + 语法高亮 (语法高亮必须放最后) ---
 [[ -f "__BREW_PREFIX__/share/zsh-autosuggestions/zsh-autosuggestions.zsh" ]] && \
@@ -265,12 +316,13 @@ EOF
   echo "$MARK_END"
 } > "$BLOCK_TMP"
 
-# 回填 brew 绝对路径(避免每次启动 shell 都调用 brew --prefix)
-sed -i.sedbak "s#__BREW_PREFIX__#$BREW_PREFIX#g" "$BLOCK_TMP" && rm -f "$BLOCK_TMP.sedbak"
+# 回填插件目录
+sed -i.sedbak "s#__BREW_PREFIX__#$PLUGIN_PREFIX#g" "$BLOCK_TMP" && rm -f "$BLOCK_TMP.sedbak"
 
 # 追加到 .zshrc(确保前面有空行)
 if [[ "$DRY_RUN" -eq 1 ]]; then
   dry_info "将新的托管配置块追加到 ~/.zshrc"
+  rm -f "$BLOCK_TMP"
 else
   printf "\n" >> "$ZSHRC"
   cat "$BLOCK_TMP" >> "$ZSHRC"
@@ -288,7 +340,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   dry_info "git config --global delta.side-by-side false"
   dry_info "git config --global merge.conflictstyle zdiff3"
   dry_info "git config --global diff.colorMoved default"
-else
+elif command -v delta >/dev/null 2>&1; then
   git config --global core.pager delta
   git config --global interactive.diffFilter 'delta --color-only'
   git config --global delta.navigate true        # n/N 在文件间跳转
@@ -297,11 +349,16 @@ else
   git config --global merge.conflictstyle zdiff3
   git config --global diff.colorMoved default
   ok "git-delta 已设为全局(配置写入 ~/.gitconfig)"
+else
+  warn "delta 不可用，跳过全局 Git pager 配置"
 fi
 
 # ─────────────────────────── 6. 设为默认 shell ───────────────────────────
 info "把 zsh 设为默认登录 shell"
 ZSH_PATH="$(command -v zsh)"
+if [[ "$DRY_RUN" -eq 1 && "$OS" == Linux && -z "$ZSH_PATH" ]]; then
+  ZSH_PATH=/usr/bin/zsh
+fi
 if [[ -z "$ZSH_PATH" ]]; then
   warn "未找到 zsh,跳过 chsh"
 elif [[ "${SHELL:-}" == "$ZSH_PATH" ]]; then
@@ -309,10 +366,18 @@ elif [[ "${SHELL:-}" == "$ZSH_PATH" ]]; then
 else
   if ! grep -qx "$ZSH_PATH" /etc/shells 2>/dev/null; then
     if [[ "$DRY_RUN" -eq 1 ]]; then
-      dry_info "echo '$ZSH_PATH' | sudo tee -a /etc/shells"
+      if [[ "$(id -u)" -eq 0 ]]; then
+        dry_info "echo '$ZSH_PATH' | tee -a /etc/shells"
+      else
+        dry_info "echo '$ZSH_PATH' | sudo tee -a /etc/shells"
+      fi
     else
       warn "把 $ZSH_PATH 加入 /etc/shells(需要 sudo)"
-      echo "$ZSH_PATH" | sudo tee -a /etc/shells >/dev/null
+      if [[ "$(id -u)" -eq 0 ]]; then
+        echo "$ZSH_PATH" | tee -a /etc/shells >/dev/null || die "写入 /etc/shells 失败"
+      else
+        echo "$ZSH_PATH" | sudo tee -a /etc/shells >/dev/null || die "写入 /etc/shells 失败"
+      fi
     fi
   fi
   if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -321,6 +386,9 @@ else
     if chsh -s "$ZSH_PATH"; then
       ok "默认 shell 已切换为 $ZSH_PATH(下次登录生效)"
     else
+      if [[ "$OS" == Linux ]]; then
+        die "chsh 失败，请检查账户权限和 /etc/shells"
+      fi
       warn "chsh 失败,可稍后手动执行: chsh -s $ZSH_PATH"
     fi
   fi
@@ -346,15 +414,23 @@ else
   echo "     或直接重开终端窗口"
   echo ""
   echo "  3) 试试这些命令:"
-  echo "     ${c_bold}ll${c_reset}        - 彩色列表,带 git 状态"
-  echo "     ${c_bold}lt${c_reset}        - 树形目录"
-  echo "     ${c_bold}z 项目目录${c_reset}  - 智能跳转"
-  echo "     ${c_bold}Ctrl-R${c_reset}    - 模糊搜索历史命令"
-  echo "     ${c_bold}Ctrl-T${c_reset}    - 模糊搜索文件"
-  echo "     ${c_bold}lazygit${c_reset}   - TUI Git 客户端"
+  echo "     ${c_bold}ll${c_reset}        - 详细文件列表"
+  echo "     ${c_bold}lt${c_reset}        - 两层目录列表"
+  if command -v zoxide >/dev/null 2>&1; then
+    echo "     ${c_bold}z 项目目录${c_reset}  - 智能跳转"
+  fi
+  if command -v fzf >/dev/null 2>&1; then
+    echo "     ${c_bold}Ctrl-R${c_reset}    - 模糊搜索历史命令"
+    echo "     ${c_bold}Ctrl-T${c_reset}    - 模糊搜索文件"
+  fi
+  if command -v lazygit >/dev/null 2>&1; then
+    echo "     ${c_bold}lazygit${c_reset}   - TUI Git 客户端"
+  fi
   echo ""
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo ""
-  echo "如需自定义 starship 提示符:"
-  echo "  starship preset nerd-font-symbols -o ~/.config/starship.toml"
+  if command -v starship >/dev/null 2>&1; then
+    echo "如需自定义 starship 提示符:"
+    echo "  starship preset nerd-font-symbols -o ~/.config/starship.toml"
+  fi
 fi
