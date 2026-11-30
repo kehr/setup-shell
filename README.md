@@ -45,7 +45,7 @@ VPS 不需要安装字体；图标字体应设置在本地 SSH 终端。
 | [tmux](https://github.com/tmux/tmux) | 终端复用器 | `tmux` |
 | JetBrainsMono Nerd Font | 图标字体，macOS 安装；VPS 在本地终端设置 | 需在终端设置中启用 |
 
-AlmaLinux 9 的包名可能与命令名不同，例如 `fd-find` 提供 `fd`，`git-delta` 提供 `delta`。若仓库没有 `eza`，`ll`、`la`、`lt` 会使用系统 `ls` 和 `find`；若没有 `starship`，zsh 使用默认提示符。
+AlmaLinux 9 的包名可能与命令名不同，例如 `fd-find` 提供 `fd`，`git-delta` 提供 `delta`。若仓库没有 `eza`，`ll`、`la`、`lt` 会使用系统 `ls` 和 `find`；若没有 `starship`，使用 Oh My Zsh 的默认主题。
 
 ## 特性
 

@@ -19,11 +19,14 @@
 - 目标机 `dnf repoquery`：核心包及九个可选包可用；`starship`、`eza`、`lazygit` 未查到。
 - 目标机 `dnf install --assumeno`：依赖求解成功，计划安装 16 个包、升级 7 个包；命令因明确拒绝事务返回 1，未安装。
 - macOS 隔离 HOME 的 `--dry-run`：退出码 0，仍走 Homebrew，临时文件已清理。
+- 目标 VPS 执行与本地哈希一致的 `setup-shell.sh`：退出码 0；DNF 事务 21 返回 `Success`，安装 16 个包、升级 7 个包。
+- 新 SSH 会话的登录 shell 为 `/usr/bin/zsh`；`zsh -n /root/.zshrc` 退出码 0，托管块仅一份，zsh 插件文件存在，`ll`、`lt`、`z` 与 fzf 快捷键可用。
+- `cat` 解析为原生命令，`bat` 为独立命令；Git 全局 pager 为 `delta`。
 
-## 未执行与观察项
+## 观察项
 
-- 未在 VPS 上执行真实安装、修改 root 的登录 shell 或验证新 SSH 会话；这些仍需部署验收。
-- 目标机的仓库事务将升级 7 个系统包，主要来自安装 `util-linux-user` 所需的依赖；部署前需审查事务清单。
+- 目标机的仓库事务升级了 7 个系统包，主要来自安装 `util-linux-user` 所需的依赖。
+- 目标仓库未提供 `starship`、`eza`、`lazygit`；使用 Oh My Zsh 默认主题和 `ls`、`find` 回退命令。
 - 其他 Linux 发行版未实现原生包适配。
 
 ## 沉淀
