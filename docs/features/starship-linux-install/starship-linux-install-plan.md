@@ -2,7 +2,7 @@
 
 ## 目标
 
-AlmaLinux 9 的已启用仓库没有 Starship 时，安装脚本从 Starship 官方发布包安装并核对 SHA-256；已安装时保持幂等。VPS 的红底提示符回滚，改用 Starship 的简洁远程身份显示。
+AlmaLinux 9 的已启用仓库没有 Starship 时，安装脚本从 Starship 官方发布包安装并核对 SHA-256；已安装时保持幂等。VPS 的红底提示符回滚，使用 Starship 默认样式。
 
 ## 步骤与验证
 
