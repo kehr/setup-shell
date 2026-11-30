@@ -3,7 +3,7 @@
 # setup-shell v1.0.0
 # 一键现代终端环境配置脚本
 #
-# 安装: macOS 使用 Homebrew；AlmaLinux 9 使用系统仓库；Oh My Zsh 从上游安装
+# Install: Homebrew on macOS; dnf plus a verified Starship release on AlmaLinux 9.
 # 配置: eza 可用时覆盖 ls、git-delta 设为全局、zsh 设为默认 shell
 #
 # 特性:
@@ -40,7 +40,7 @@ Options:
 安装内容:
   - macOS: Homebrew；AlmaLinux 9: dnf (已启用的系统仓库)
   - Oh My Zsh (Zsh 框架)
-  - starship (提示符，仓库提供时安装)
+  - starship (提示符，Linux 仓库缺包时使用官方发布包)
   - eza (ls 替代，仓库提供时安装)
   - bat (独立的语法高亮文件查看命令)
   - fzf (模糊查找)
@@ -186,17 +186,55 @@ else
       warn "仓库未提供 $package，跳过"
     fi
   done
-  for package in starship eza lazygit; do
+  for package in eza lazygit; do
     if rpm -q "$package" >/dev/null 2>&1 || dnf -q list --available "$package" >/dev/null 2>&1; then
       AVAILABLE_PACKAGES+=("$package")
     else
       warn "仓库未提供 $package，跳过对应功能"
     fi
   done
+  STARSHIP_RELEASE=0
+  if command -v starship >/dev/null 2>&1; then
+    ok "starship 已安装"
+  elif rpm -q starship >/dev/null 2>&1 || dnf -q list --available starship >/dev/null 2>&1; then
+    AVAILABLE_PACKAGES+=(starship)
+  else
+    STARSHIP_RELEASE=1
+    warn "仓库未提供 starship，将使用官方发布包"
+  fi
   if [[ "$DRY_RUN" -eq 1 ]]; then
     dry_info "${DNF[*]} install -y ${CORE_PACKAGES[*]} ${AVAILABLE_PACKAGES[*]}"
+    if [[ "$STARSHIP_RELEASE" -eq 1 ]]; then
+      dry_info "下载并校验 Starship 官方发布包后安装到 /usr/local/bin"
+    fi
   else
     "${DNF[@]}" install -y "${CORE_PACKAGES[@]}" "${AVAILABLE_PACKAGES[@]}" || die "dnf 安装失败，请检查已启用的软件仓库"
+    if [[ "$STARSHIP_RELEASE" -eq 1 ]]; then
+      case "$(uname -m)" in
+        x86_64|aarch64) STARSHIP_ARCH="$(uname -m)" ;;
+        *) die "Starship 官方发布包不支持此架构: $(uname -m)" ;;
+      esac
+      STARSHIP_VERSION=1.27.0
+      STARSHIP_ASSET="starship-${STARSHIP_ARCH}-unknown-linux-musl.tar.gz"
+      STARSHIP_URL="https://github.com/starship/starship/releases/download/v${STARSHIP_VERSION}/${STARSHIP_ASSET}"
+      STARSHIP_TMP="$(mktemp -d)" || die "无法创建 Starship 临时目录"
+      trap '[[ -z "${STARSHIP_TMP:-}" ]] || command rm -rf "$STARSHIP_TMP"' EXIT
+      command curl -fLsS --retry 3 -o "$STARSHIP_TMP/checksum" "$STARSHIP_URL.sha256" || die "Starship 校验文件下载失败"
+      STARSHIP_SHA="$(command tr -d '\r\n' < "$STARSHIP_TMP/checksum")"
+      [[ "$STARSHIP_SHA" =~ ^[0-9a-fA-F]{64}$ ]] || die "Starship 校验文件格式无效"
+      command curl -fLsS --retry 3 -o "$STARSHIP_TMP/$STARSHIP_ASSET" "$STARSHIP_URL" || die "Starship 发布包下载失败"
+      printf '%s  %s\n' "$STARSHIP_SHA" "$STARSHIP_TMP/$STARSHIP_ASSET" | command sha256sum -c - || die "Starship 发布包 SHA-256 校验失败"
+      command tar -xzf "$STARSHIP_TMP/$STARSHIP_ASSET" -C "$STARSHIP_TMP" starship || die "Starship 发布包解压失败"
+      if [[ "$(id -u)" -eq 0 ]]; then
+        command install -m 755 "$STARSHIP_TMP/starship" /usr/local/bin/starship || die "Starship 安装失败"
+      else
+        command sudo install -m 755 "$STARSHIP_TMP/starship" /usr/local/bin/starship || die "Starship 安装失败"
+      fi
+      command rm -rf "$STARSHIP_TMP"
+      STARSHIP_TMP=""
+      trap - EXIT
+      command starship --version || die "Starship 安装后无法运行"
+    fi
   fi
 fi
 

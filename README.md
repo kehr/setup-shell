@@ -23,7 +23,7 @@ cat /etc/os-release
 
 脚本会用 `dnf` 安装 `git-core`（提供 `git` 命令）、`zsh`、`util-linux-user` 和当前仓库提供的可选工具，随后安装 Oh My Zsh、写入当前用户的 `~/.zshrc`，并执行 `chsh` 修改该用户的默认登录 shell。以 root 运行时会修改 root 的默认 shell；新的 SSH 登录才会使用 zsh。安装前可用 `--dry-run` 查看本机将安装的包和改动。
 
-脚本不会自动启用额外仓库。AlmaLinux 的基础仓库提供核心包，EPEL 可提供更多工具；若需要较多可选工具，请先按 [AlmaLinux 官方说明](https://wiki.almalinux.org/repos/Extras)启用 EPEL。当前仓库没有的工具会跳过并提示。其他 Linux 发行版目前不在已验证范围，脚本会明确退出。
+脚本不会自动启用额外仓库。AlmaLinux 的基础仓库提供核心包，EPEL 可提供更多工具；若需要较多可选工具，请先按 [AlmaLinux 官方说明](https://wiki.almalinux.org/repos/Extras)启用 EPEL。Starship 缺包时从官方发布页下载 Linux 预编译包，核对发布的 SHA-256 后安装到 `/usr/local/bin`；其他可选工具缺包时会跳过并提示。其他 Linux 发行版目前不在已验证范围，脚本会明确退出。
 
 VPS 不需要安装字体；图标字体应设置在本地 SSH 终端。
 
@@ -49,7 +49,7 @@ bash scripts/verify-linux-zsh.sh
 |------|------|-----------|
 | [Homebrew](https://brew.sh/) / `dnf` | macOS / AlmaLinux 9 包管理器 | `brew install ...` / `dnf install ...` |
 | [Oh My Zsh](https://ohmyz.sh/) | Zsh 框架 | 自动加载 |
-| [starship](https://starship.rs/) | 提示符，仓库提供时安装 | 自动显示 |
+| [starship](https://starship.rs/) | 提示符，Linux 仓库缺包时安装已校验的官方发布包 | 自动显示 |
 | [eza](https://eza.rocks/) | `ls` 替代，仓库提供时安装 | `ls`, `ll`, `la`, `lt` |
 | [bat](https://github.com/sharkdp/bat) | 带语法高亮的文件查看器 | `bat`（`cat` 保持原样） |
 | [fzf](https://github.com/junegunn/fzf) | 模糊查找 | `Ctrl-R`(历史), `Ctrl-T`(文件) |
@@ -61,7 +61,7 @@ bash scripts/verify-linux-zsh.sh
 | [tmux](https://github.com/tmux/tmux) | 终端复用器 | `tmux` |
 | JetBrainsMono Nerd Font | 图标字体，macOS 安装；VPS 在本地终端设置 | 需在终端设置中启用 |
 
-AlmaLinux 9 的包名可能与命令名不同，例如 `fd-find` 提供 `fd`，`git-delta` 提供 `delta`。若仓库没有 `eza`，`ll`、`la`、`lt` 会使用系统 `ls` 和 `find`；若没有 `starship`，使用 Oh My Zsh 的默认主题。
+AlmaLinux 9 的包名可能与命令名不同，例如 `fd-find` 提供 `fd`，`git-delta` 提供 `delta`。若仓库没有 `eza`，`ll`、`la`、`lt` 会使用系统 `ls` 和 `find`。Starship 安装失败时脚本会停止；已安装的 Starship 会被保留。
 
 ## 特性
 
