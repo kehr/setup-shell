@@ -27,6 +27,22 @@ cat /etc/os-release
 
 VPS 不需要安装字体；图标字体应设置在本地 SSH 终端。
 
+### 已安装 VPS 的模块化 Zsh 配置
+
+已有 Oh My Zsh、fzf、zoxide 和系统提供的 Zsh 插件时，可将现有 `.zshrc` 与 `.bashrc` 迁移到编号片段。此操作会替换两个入口文件，先查看计划并检查会迁移的个人设置：
+
+```bash
+git clone https://github.com/kehr/setup-shell.git
+cd setup-shell
+bash scripts/install-linux-zsh.sh --dry-run
+bash scripts/install-linux-zsh.sh --yes --backup
+bash scripts/verify-linux-zsh.sh
+```
+
+安装器将不同的旧文件保存为同目录下带 UTC 时间戳的 `.bak.*` 文件。`.zshrc` 按编号加载 `~/.config/zsh/rc.d/*.zsh`，`90-local.zsh` 留给机器专属设置，重复运行时保留该文件。原 `.bashrc` 留有迁移说明和系统 Bash 配置入口；如果其中有个人命令或私有环境，先将其移入 `90-local.zsh` 并在新 SSH 会话核对。`cat` 保持系统命令，`bat` 单独使用；`cd`、`grep` 和 `find` 不被此配置替换。
+
+环境变量可写入权限为 `600` 的 `~/.config/zsh/env.d/<name>.env`，然后用 `envx on <name>` 启用、`envx off <name>` 停用。目录与启用标记目录权限为 `700`；安装时不启用任何 profile。此布局目前只验证了 AlmaLinux 9 上的系统插件路径。
+
 ## 安装了什么
 
 | 工具 | 用途 | 你用的命令 |

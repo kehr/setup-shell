@@ -238,6 +238,10 @@ ZSHRC="$HOME/.zshrc"
 MARK_START="# >>> dev-shell-setup (managed) >>>"
 MARK_END="# <<< dev-shell-setup (managed) <<<"
 
+if [[ "$OS" == Linux && -f "$HOME/.config/zsh/rc.d/20-omz.zsh" ]] \
+  && command grep -qF 'rc.d/*.zsh' "$ZSHRC" 2>/dev/null; then
+  ok "检测到模块化 zsh 配置，跳过旧托管块"
+else
 # 4.1 备份
 if [[ -f "$ZSHRC" ]]; then
   if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -328,6 +332,7 @@ else
   cat "$BLOCK_TMP" >> "$ZSHRC"
   rm -f "$BLOCK_TMP"
   ok "已写入 ~/.zshrc 托管配置块"
+fi
 fi
 
 # ─────────────────────────── 5. git-delta 全局配置 ───────────────────────────
